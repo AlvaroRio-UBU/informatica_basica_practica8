@@ -379,11 +379,26 @@ window.onload = function() {
       ctx.fillStyle = pato.color.cabeza;
       ctx.fillRect(10, -20, 16, 16);
       
-      // Ojo
-      ctx.fillStyle = "white";
-      ctx.fillRect(18, -17, 4, 4);
-      ctx.fillStyle = "black";
-      ctx.fillRect(20, -16, 2, 2);
+      // Ojo Cambia a "X" si el pato fue cazado
+      if (pato.estado === "cayendo") {
+	      // X
+        ctx.strokeStyle = "black";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        // Línea diagonal 1 de la X
+        ctx.moveTo(17, -18);
+        ctx.lineTo(23, -12);
+        // Línea diagonal 2 de la X
+        ctx.moveTo(23, -18);
+        ctx.lineTo(17, -12);
+        ctx.stroke();
+      } else {
+        // Ojo normal
+        ctx.fillStyle = "white";
+        ctx.fillRect(18, -17, 4, 4);
+        ctx.fillStyle = "black";
+        ctx.fillRect(20, -16, 2, 2);
+      }
       
       // Pico naranja
       ctx.fillStyle = "#ff9900";
