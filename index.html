@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Duck Hunt HTML5</title>
+<style>
+  body {
+    margin: 0;
+    background: #1a1a1a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-family: Arial, sans-serif;
+    color: white;
+    overflow: hidden;
+  }
+  #contenedor {
+    position: relative;
+    width: 800px;
+    height: 600px;
+    border: 5px solid #555;
+    background: #64b0ff;
+    cursor: crosshair;
+  }
+  canvas {
+    display: block;
+  }
+  #menu {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.85);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    z-index: 100;
+  }
+  h1 {
+    font-size: 60px;
+    color: #ffaa00;
+    margin: 0 0 15px 0;
+    text-shadow: 3px 3px #900;
+  }
+  p {
+    font-size: 18px;
+    margin-bottom: 25px;
+  }
+  button {
+    padding: 15px 40px;
+    font-size: 24px;
+    font-weight: bold;
+    background: #e60012;
+    color: white;
+    border: 3px solid white;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #ff2233;
+  }
+</style>
+</head>
+<body>
+
+<div id="contenedor">
+  <canvas id="juego" width="800" height="600"></canvas>
+  <div id="menu">
+    <h1 id="titulo">DUCK HUNT</h1>
+    <p id="subtitulo">Haz clic en los patos para cazarlos.<br>Tienes 3 balas por pato.</p>
+    <button id="botonJugar">JUGAR AHORA</button>
+  </div>
+</div>
+
+<script>
+window.onload = function() {
+  const canvas = document.getElementById("juego");
+  const ctx = canvas.getContext("2d");
+  const menu = document.getElementById("menu");
+  const titulo = document.getElementById("titulo");
+  const subtitulo = document.getElementById("subtitulo");
+  const boton = document.getElementById("botonJugar");
+
+  let jugando = false;
+  let puntos = 0;
+  let ronda = 1;
+  let balas = 3;
+  let patosTotales = 0;
+  let patosCazados = 0;
+
+  let pato = {
+    x: 400,
+    y: 340,
+    vx: 1.6,
+    vy: -1.6,
+    ancho: 90,
+    alto: 72,
+    estado: "volando",
+    tiempo: 0,
+    contadorAla: 0,
+    alaArriba: true
+  };
+
+  let bonus = {
+    activo: false,
+    x: 0,
+    y: 100,
+    vx: 3,
+    radio: 24,
+    puntos: 2000
+  };
+
+
+  let destello = 0; // Opacidad del flash blanco al disparar
+  let efectosDisparo = []; // Guarda las ondas y chispas de cada tiro
+
+
+  const velocidadAleteo = 16;
+  // --- SISTEMA DE SONIDO SINTETIZADO ---
+  let audioCtx = null;
+
+  function reproducirSonido(tipo) {
+    try {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (!audioCtx) return;
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      const ahora = audioCtx.currentTime;
+
+      if (tipo === "disparo") {
+        // Sonido seco de escopeta
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(280, ahora);
+        osc.frequency.exponentialRampToValueAtTime(30, ahora + 0.15);
+        gain.gain.setValueAtTime(0.3, ahora);
+        gain.gain.exponentialRampToValueAtTime(0.01, ahora + 0.15);
+        osc.start(ahora);
+        osc.stop(ahora + 0.15);
+      } else if (tipo === "acierto") {
+        // Dos notas ascendentes al cazar pato
+        osc.type = "square";
+        osc.frequency.setValueAtTime(523.25, ahora); // Do
+        osc.frequency.setValueAtTime(659.25, ahora + 0.08); // Mi
+        gain.gain.setValueAtTime(0.2, ahora);
+        gain.gain.linearRampToValueAtTime(0.01, ahora + 0.22);
+        osc.start(ahora);
+        osc.stop(ahora + 0.22);
+      } else if (tipo === "bonus") {
+        // Arpegio agudo brillante para la diana
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(587.33, ahora); // Re
+        osc.frequency.setValueAtTime(783.99, ahora + 0.07); // Sol
+        osc.frequency.setValueAtTime(1046.5, ahora + 0.14); // Do agudo
+        gain.gain.setValueAtTime(0.25, ahora);
+        gain.gain.linearRampToValueAtTime(0.01, ahora + 0.3);
+        osc.start(ahora);
+        osc.stop(ahora + 0.3);
+      } else if (tipo === "gameover") {
+        // Tono descendente de derrota
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(200, ahora);
+        osc.frequency.linearRampToValueAtTime(75, ahora + 0.6);
+        gain.gain.setValueAtTime(0.25, ahora);
+        gain.gain.linearRampToValueAtTime(0.01, ahora + 0.6);
+        osc.start(ahora);
+        osc.stop(ahora + 0.6);
+      }
+    } catch (e) {
+      // Si el navegador bloquea el audio, el juego sigue funcionando sin fallos
+    }
+  }
+
+
+  function iniciarJuego() {
+    puntos = 0;
+    ronda = 1;
+    patosTotales = 0;
+    patosCazados = 0;
+    jugando = true;
+    menu.style.display = "none";
+    nuevoPato();
+  }
+
+  function nuevoPato() {
+    balas = 3;
+    pato.x = 100 + Math.random() * 550;
+    pato.y = 350; // Sale justo por encima de la hierba
+    const velocidad = 2.3 + ronda * 0.5;
+    pato.vx = (Math.random() < 0.5 ? 1 : -1) * velocidad;
+    pato.vy = -velocidad;
+    pato.estado = "volando";
+    pato.tiempo = 0;
+  }
+
+  function siguienteTurno(cazado) {
+    patosTotales++;
+    if (cazado) patosCazados++;
+
+    if (patosTotales >= 5) {
+      if (patosCazados >= 3) {
+        ronda++;
+        patosTotales = 0;
+        patosCazados = 0;
+        nuevoPato();
+      } else {
+        jugando = false;
+	reproducirSonido("gameover");
+        titulo.textContent = "GAME OVER";
+        subtitulo.textContent = "Puntuación final: " + puntos + " puntos (Ronda " + ronda + ")";
+        boton.textContent = "VOLVER A JUGAR";
+        menu.style.display = "flex";
+      }
+    } else {
+      nuevoPato();
+    }
+  }
+
+  boton.addEventListener("click", iniciarJuego);
+
+  canvas.addEventListener("mousedown", function(e) {
+    if (!jugando || pato.estado !== "volando" || balas <= 0) return;
+
+    balas--;
+	reproducirSonido("disparo");
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    // Activar destello rápido de pantalla
+    destello = 0.5;
+
+    // Comprobar si dio al objetivo bonus
+    let aciertoBonus = false;
+
+    if (bonus.activo) {
+      const dist = Math.hypot(x - bonus.x, y - bonus.y);
+      if (dist <= bonus.radio + 8) {
+        aciertoBonus = true;
+        bonus.activo = false;
+        puntos += bonus.puntos;
+	reproducirSonido("bonus");              }
+    }
+
+
+    // Comprobar si acierta o falla para elegir el color del efecto
+    const acierto = (x >= pato.x - 10 && x <= pato.x + pato.ancho + 10 &&
+                     y >= pato.y - 10 && y <= pato.y + pato.alto + 10);
+
+    // Crear onda expansiva en el punto del disparo
+    efectosDisparo.push({
+      x: x,
+      y: y,
+      radio: 5,
+      vida: 1.0,
+      color: acierto ? "#ffcc00" : "#ffffff" // Dorado si aciertas, blanco si fallas
+    });
+
+
+    if (x >= pato.x - 10 && x <= pato.x + pato.ancho + 10 &&
+        y >= pato.y - 10 && y <= pato.y + pato.alto + 10) {
+      pato.estado = "cayendo";
+	reproducirSonido("acierto");
+      puntos += 500 * ronda;
+    } else if (balas === 0) {
+      pato.estado = "escapando";
+    }
+
+  });
+
+  function actualizar() {
+    if (!jugando) return;
+
+    // Aparición aleatoria del objetivo bonus (aprox. cada 8-12 segundos)
+    if (!bonus.activo && Math.random() < 0.002) {
+      bonus.activo = true;
+      const desdeIzquierda = Math.random() < 0.5;
+      bonus.x = desdeIzquierda ? -30 : 830;
+      bonus.y = 60 + Math.random() * 220; // Altura aleatoria en el cielo
+      bonus.vx = desdeIzquierda ? 3.2 : -3.2;
+    }
+
+    // Movimiento del objetivo bonus
+    if (bonus.activo) {
+      bonus.x += bonus.vx;
+      // Movimiento suave arriba y abajo
+      bonus.y += Math.sin(bonus.x * 0.03) * 1.5;
+
+      // Desaparece si sale de la pantalla
+      if (bonus.x < -50 || bonus.x > 850) {
+        bonus.activo = false;
+      }
+    }
+
+
+    pato.contadorAla++;
+    if (pato.contadorAla >= velocidadAleteo) {
+      pato.alaArriba = !pato.alaArriba;
+      pato.contadorAla = 0;
+    }
+
+    if (pato.estado === "volando") {
+      pato.tiempo++;
+      pato.x += pato.vx;
+      pato.y += pato.vy;
+
+      // Cambios aleatorios de dirección vertical
+      if (Math.random() < 0.02) {
+        pato.vy = -pato.vy;
+      }
+
+      // Ondulación vertical suave
+      pato.y += Math.sin(pato.tiempo * 0.05) * 1.2;
+
+      // Rebote horizontal
+      if (pato.x <= 10) {
+        pato.x = 10;
+        pato.vx = Math.abs(pato.vx);
+      }
+      if (pato.x + pato.ancho >= 790) {
+        pato.x = 790 - pato.ancho;
+        pato.vx = -Math.abs(pato.vx);
+      }
+
+      // Rebote vertical
+      if (pato.y <= 10) {
+        pato.y = 10;
+        pato.vy = Math.abs(pato.vy);
+      }
+      if (pato.y + pato.alto >= 435) {
+        pato.y = 435 - pato.alto;
+        pato.vy = -Math.abs(pato.vy);
+      }
+
+      if (pato.tiempo > 700) {
+        pato.estado = "escapando";
+      }
+    } else if (pato.estado === "cayendo") {
+      pato.y += 5;
+      if (pato.y > 460) {
+        siguienteTurno(true);
+      }
+    } else if (pato.estado === "escapando") {
+      pato.y -= 4;
+      if (pato.y + pato.alto < 0) {
+        siguienteTurno(false);
+      }
+    }
+  }
+
+  function dibujar() {
+    // Cielo
+    ctx.fillStyle = pato.estado === "escapando" ? "#ff9999" : "#64b0ff";
+    ctx.fillRect(0, 0, 800, 600);
+
+    // Árbol
+    ctx.fillStyle = "#6b4226";
+    ctx.fillRect(80, 260, 30, 180);
+    ctx.fillStyle = "#2d8a2d";
+    ctx.beginPath();
+    ctx.arc(95, 240, 60, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dibujar objetivo bonus (Diana flotante)
+    if (jugando && bonus.activo) {
+      ctx.save();
+      // Círculo exterior rojo
+      ctx.fillStyle = "#ff2222";
+      ctx.beginPath();
+      ctx.arc(bonus.x, bonus.y, bonus.radio, 0, Math.PI * 2);
+      ctx.fill();
+      // Anillo blanco
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(bonus.x, bonus.y, bonus.radio * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+      // Centro dorado
+      ctx.fillStyle = "#ffcc00";
+      ctx.beginPath();
+      ctx.arc(bonus.x, bonus.y, bonus.radio * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+
+    // Pato grande
+    if (jugando) {
+      ctx.save();
+      ctx.translate(pato.x + pato.ancho / 2, pato.y + pato.alto / 2);
+      if (pato.vx < 0 && pato.estado !== "cayendo") ctx.scale(-1, 1);
+      ctx.scale(1.8, 1.8);
+
+      // Cuerpo
+      ctx.fillStyle = "#5c3317";
+      ctx.fillRect(-20, -10, 35, 20);
+      // Cabeza verde
+      ctx.fillStyle = "#008000";
+      ctx.fillRect(10, -20, 16, 16);
+      // Ojo
+      ctx.fillStyle = "white";
+      ctx.fillRect(18, -17, 4, 4);
+      ctx.fillStyle = "black";
+      ctx.fillRect(20, -16, 2, 2);
+      // Pico naranja
+      ctx.fillStyle = "#ff9900";
+      ctx.fillRect(26, -14, 12, 6);
+
+      // Ala
+      ctx.fillStyle = "#a0522d";
+      if (pato.alaArriba) {
+        ctx.fillRect(-10, -18, 15, 12);
+      } else {
+        ctx.fillRect(-10, 2, 15, 12);
+      }
+      ctx.restore();
+    }
+
+    // Hierba
+    ctx.fillStyle = "#44b814";
+    ctx.fillRect(0, 440, 800, 60);
+
+    // Panel inferior
+    ctx.fillStyle = "#221100";
+    ctx.fillRect(0, 500, 800, 100);
+
+    // Textos HUD
+    ctx.fillStyle = "white";
+    ctx.font = "bold 20px Arial";
+    ctx.fillText("BALAS: " + balas, 40, 555);
+    ctx.fillText("RONDA: " + ronda + " (" + patosCazados + "/5)", 280, 555);
+    ctx.fillText("PUNTOS: " + puntos, 580, 555);
+
+    // Dibujar ondas de disparo
+    for (let i = efectosDisparo.length - 1; i >= 0; i--) {
+      let ef = efectosDisparo[i];
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, ef.radio, 0, Math.PI * 2);
+      ctx.strokeStyle = ef.color;
+      ctx.lineWidth = 4 * ef.vida;
+      ctx.globalAlpha = ef.vida;
+      ctx.stroke();
+      ctx.restore();
+
+      ef.radio += 3.5; // La onda se expande
+      ef.vida -= 0.06; // Se va desvaneciendo
+      if (ef.vida <= 0) efectosDisparo.splice(i, 1);
+    }
+
+    // Dibujar destello blanco de disparo (estilo NES clásico)
+    if (destello > 0) {
+      ctx.fillStyle = "rgba(255, 255, 255, " + destello + ")";
+      ctx.fillRect(0, 0, 800, 600);
+      destello -= 0.08;
+    }
+
+  }
+
+  function bucle() {
+    actualizar();
+    dibujar();
+    requestAnimationFrame(bucle);
+  }
+
+  bucle();
+};
+</script>
+</body>
+</html>
