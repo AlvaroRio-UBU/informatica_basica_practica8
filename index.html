@@ -88,7 +88,8 @@ window.onload = function() {
   let balas = 3;
   let patosTotales = 0;
   let patosCazados = 0;
-
+  
+  // Lista de paletas de colores disponibles para los patos
   const coloresPatos = [
     { cuerpo: "#5c3317", ala: "#a0522d", cabeza: "#008000" },
     { cuerpo: "#333333", ala: "#555555", cabeza: "#111166" },
@@ -195,7 +196,7 @@ window.onload = function() {
     pato.vy = -velocidad;
     pato.estado = "volando";
     pato.tiempo = 0;
-
+ // Seleccionar un color aleatorio de la lista cada vez que nace un pato
     const indiceAleatorio = Math.floor(Math.random() * coloresPatos.length);
     pato.color = coloresPatos[indiceAleatorio];
   }
@@ -297,7 +298,7 @@ window.onload = function() {
         bonus.activo = false;
       }
     }
-
+    // Solo se actualiza si el pato no esta cayendo
     if (pato.estado !== "cayendo") {
       pato.contadorAla++;
       if (pato.contadorAla >= velocidadAleteo) {
@@ -385,13 +386,17 @@ window.onload = function() {
       if (pato.vx < 0 && pato.estado !== "cayendo") ctx.scale(-1, 1);
       ctx.scale(1.8, 1.8);
 
+      // Cuerpo
       ctx.fillStyle = pato.color.cuerpo;
       ctx.fillRect(-20, -10, 35, 20);
-      
+
+      // Cabeza
       ctx.fillStyle = pato.color.cabeza;
       ctx.fillRect(10, -20, 16, 16);
-      
+
+      // Ojo Cambia a "X" si el pato fue cazado
       if (pato.estado === "cayendo") {
+        // X
         ctx.strokeStyle = "black";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -401,15 +406,18 @@ window.onload = function() {
         ctx.lineTo(17, -12);
         ctx.stroke();
       } else {
+        // Ojo normal
         ctx.fillStyle = "white";
         ctx.fillRect(18, -17, 4, 4);
         ctx.fillStyle = "black";
         ctx.fillRect(20, -16, 2, 2);
       }
-      
+
+      // Pico
       ctx.fillStyle = "#ff9900";
       ctx.fillRect(26, -14, 12, 6);
 
+      // Ala
       ctx.fillStyle = pato.color.ala;
       if (pato.alaArriba) {
         ctx.fillRect(-10, -18, 15, 12);
