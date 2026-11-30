@@ -285,11 +285,15 @@ window.onload = function() {
       }
     }
 
-    pato.contadorAla++;
-    if (pato.contadorAla >= velocidadAleteo) {
-      pato.alaArriba = !pato.alaArriba;
-      pato.contadorAla = 0;
+    // Solo se actualiza si el pato no esta cayendo
+    if (pato.estado !== "cayendo") {
+      pato.contadorAla++;
+      if (pato.contadorAla >= velocidadAleteo) {
+        pato.alaArriba = !pato.alaArriba;
+        pato.contadorAla = 0;
+      }
     }
+
 
     if (pato.estado === "volando") {
       pato.tiempo++;
